@@ -1,0 +1,38 @@
+services:
+  issuer:
+    build: ./issuer
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      JWKS_OUT: /jwks/jwks.json
+    volumes:
+      - jwks:/jwks
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O-", "http://localhost:8080/.well-known/jwks.json"]
+      interval: 2s
+      timeout: 2s
+      retries: 10
+
+  grafana:
+    image: ${GRAFANA_IMAGE:-grafana/grafana:13.0.1}
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - jwks:/jwks:ro
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_AUTH_JWT_ENABLED: "true"
+      GF_AUTH_JWT_HEADER_NAME: X-JWT-Assertion
+      GF_AUTH_JWT_JWK_SET_FILE: /jwks/jwks.json
+      GF_AUTH_JWT_AUTO_SIGN_UP: "true"
+      GF_AUTH_JWT_USERNAME_CLAIM: sub
+      GF_AUTH_JWT_ORG_ATTRIBUTE_PATH: groups
+      GF_AUTH_JWT_ORG_MAPPING: "OrgA:OrgA:Admin OrgB:OrgB:Admin"
+      GF_AUTH_JWT_CACHE_TTL: "0"
+      GF_LOG_LEVEL: info
+    depends_on:
+      issuer:
+        condition: service_healthy
+
+volumes:
+  jwks:
